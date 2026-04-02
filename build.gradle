@@ -1,0 +1,54 @@
+plugins {
+    id 'java'
+}
+
+group = 'com.p3.ads'
+version = '1.0-SNAPSHOT'
+
+repositories {
+    mavenCentral()
+}
+
+ext {
+    jacksonVersion = '2.17.2'
+}
+
+dependencies {
+    // ✅ JUnit
+    testImplementation platform('org.junit:junit-bom:5.10.0')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+
+    // ✅ Lombok
+    compileOnly 'org.projectlombok:lombok:1.18.32'
+    annotationProcessor 'org.projectlombok:lombok:1.18.32'
+    testCompileOnly 'org.projectlombok:lombok:1.18.32'
+    testAnnotationProcessor 'org.projectlombok:lombok:1.18.32'
+
+    // ✅ Logging
+    implementation 'org.slf4j:slf4j-api:2.0.12'
+    implementation 'org.slf4j:slf4j-simple:2.0.12'
+
+    // ✅ Validation
+    implementation 'jakarta.validation:jakarta.validation-api:3.0.2'
+
+    // ✅ Database
+    implementation 'org.postgresql:postgresql:42.7.3'
+
+    // ✅ jOOQ
+    implementation 'org.jooq:jooq:3.19.6'
+
+    // ✅ Jackson
+    implementation "com.fasterxml.jackson.core:jackson-databind:${jacksonVersion}"
+    implementation 'jakarta.xml.bind:jakarta.xml.bind-api:4.0.2'
+
+    // ✅ HikariCP
+
+    implementation 'com.zaxxer:HikariCP:5.1.0'
+    // ✅ iText-PDF
+    implementation 'com.itextpdf:itext7-core:8.0.3'
+}
+
+test {
+    useJUnitPlatform()
+}
