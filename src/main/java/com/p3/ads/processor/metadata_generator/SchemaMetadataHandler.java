@@ -256,11 +256,7 @@ public class SchemaMetadataHandler {
 
       if (fatalError.get()) {
         schemaHasError = true;
-        // clean this schema's partial files on fatal error
-
-        log.warn("[{}] Cleaned partial output due to fatal error", schemaName);
       }
-
     } catch (Exception e) {
       schemaHasError = true;
       log.error("[{}] Schema processing failed: {}", schemaName, e.getMessage(), e);

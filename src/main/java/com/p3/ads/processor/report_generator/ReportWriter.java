@@ -21,23 +21,9 @@ public class ReportWriter {
   private static final DateTimeFormatter FMT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
 
   public static void write(GenerationReport report, String outputDirectory) {
-//    writeTextReport(report, outputDirectory);
     writePdfReport(report, outputDirectory);
   }
 
-  // ── text report ───────────────────────────────────────────────────────────
-  private static void writeTextReport(GenerationReport report, String outputDirectory) {
-    String fileName = "metadata_report_" + LocalDateTime.now().format(FMT) + ".txt";
-    Path path = Paths.get(outputDirectory, fileName);
-    try (BufferedWriter writer = new BufferedWriter(
-        new OutputStreamWriter(new FileOutputStream(path.toFile()), StandardCharsets.UTF_8))) {
-      writer.write(report.buildTextReport());
-      writer.flush();
-      log.info("Text report written → {}", path);
-    } catch (IOException e) {
-      log.error("Failed to write text report", e);
-    }
-  }
 
   // ── PDF report ────────────────────────────────────────────────────────────
   private static void writePdfReport(GenerationReport report, String outputDirectory) {
