@@ -1,9 +1,16 @@
 plugins {
     id 'java'
+    id 'com.gradleup.shadow' version '8.3.6'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
 }
 
 group = 'com.p3.ads'
-version = '1.0-SNAPSHOT'
+version = '1.0.0'
 
 repositories {
     mavenCentral()
@@ -25,9 +32,9 @@ dependencies {
     testCompileOnly 'org.projectlombok:lombok:1.18.32'
     testAnnotationProcessor 'org.projectlombok:lombok:1.18.32'
 
-    // ✅ Logging
+// ✅ Logging (correct setup)
     implementation 'org.slf4j:slf4j-api:2.0.12'
-    implementation 'org.slf4j:slf4j-simple:2.0.12'
+    implementation 'ch.qos.logback:logback-classic:1.5.18'
 
     // ✅ Validation
     implementation 'jakarta.validation:jakarta.validation-api:3.0.2'
@@ -48,6 +55,26 @@ dependencies {
     // ✅ iText-PDF
     implementation 'com.itextpdf:itext7-core:8.0.3'
 }
+
+
+jar {
+    manifest {
+        attributes(
+                'Main-Class': 'com.p3.ads.Main',
+                'Implementation-Title': 'ADS Metadata Extractor',
+                'Implementation-Version': version
+        )
+    }
+}
+
+shadowJar {
+    archiveBaseName.set('ads-metadata-extractor')
+    archiveClassifier.set('')
+    archiveVersion.set(version)
+    mergeServiceFiles()
+}
+
+build.dependsOn shadowJar
 
 test {
     useJUnitPlatform()

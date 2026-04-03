@@ -12,7 +12,7 @@ import java.util.List;
 @Builder
 public class MetadataEntity {
   @JsonInclude(JsonInclude.Include.NON_NULL)
-  private ApplicationProperties applicationProperties;
+  private AppProperties appProperties;
 
   private List<Database> database;
 }

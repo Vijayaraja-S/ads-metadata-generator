@@ -148,11 +148,14 @@ public class MetadataGenerator {
   }
 
   private void startedLog() {
+    String id = inputBean.getDatasourceId();
+
+    String masked = id.replaceAll("(?<=.{8}).(?=.{8})", "*");
     log.info("╔══════════════════════════════════════════════════════════════╗");
     log.info("║           Metadata Generation Started                        ║");
     log.info("╠══════════════════════════════════════════════════════════════╣");
 
-    log.info(String.format("║  %-12s : %-44s ║ ", "datasourceId", inputBean.getDatasourceId()));
+    log.info(String.format("║  %-12s : %-44s ║ ", "datasourceId", masked));
     log.info(String.format("║  %-12s : %-44s ║ ", "scope", inputBean.getMetadataScope()));
     log.info(String.format("║  %-12s : %-44s ║ ", "workers", WORKER_THREADS));
     log.info(

@@ -1,0 +1,15 @@
+{
+  "connectionDetails": {
+    "host": "localhost",
+    "port": 5432,
+    "database": "your_database_name",
+    "username": "your_username",
+    "password": "your_password"
+  },
+  "datasourceId": "DS_001",
+  "outputDirectory": "/path/to/output/directory",
+  "perMetadataFileSize": 5,
+  "metadataScope": "ALL_SCHEMAS",
+  "schemas": [],
+  "schemaTablesMap": {}
+}

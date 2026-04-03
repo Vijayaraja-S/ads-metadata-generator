@@ -8,7 +8,7 @@ import lombok.*;
 @AllArgsConstructor
 @ToString
 @Builder
-public class ApplicationProperties {
+public class AppProperties {
   @Builder.Default private String system = "PEOPLESOFT";
   @Builder.Default private List<String> subSystem = List.of("HRMS", "FINANCE");
   @Builder.Default private String version = "1.0";

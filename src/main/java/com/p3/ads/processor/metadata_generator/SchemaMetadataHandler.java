@@ -13,22 +13,17 @@ import com.p3.ads.beans.metadata.enums.ColumnOrigin;
 import com.p3.ads.processor.connection_manager.ConnectionPoolManager;
 import com.p3.ads.processor.report_generator.GenerationReport;
 import java.io.*;
-import java.io.File;
-import java.nio.file.*;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.*;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.*;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import lombok.extern.slf4j.Slf4j;
-import org.jooq.*;
 import org.jooq.DSLContext;
 import org.jooq.Record;
 import org.jooq.impl.DSL;
@@ -39,6 +34,7 @@ public class SchemaMetadataHandler {
   private static final String T_TABLE = "preanalysis_table";
   private static final String T_COLUMN = "preanalysis_column";
   private static final String T_RELATION = "preanalysis_relations";
+  private static final String T_RELATION_JOINS = "pre_analysis_relation_model_relations_list";
 
   private static final int TABLE_FETCH_BATCH = 500;
   private static final int COLUMN_FETCH_BATCH = 1000;
@@ -54,6 +50,7 @@ public class SchemaMetadataHandler {
   private final ObjectMapper objectMapper;
   private final long maxFileSizeBytes;
   private final GenerationReport report;
+  private final AppProperties appProperties = new AppProperties();
 
   public SchemaMetadataHandler(
       InputBean inputBean,
@@ -88,7 +85,7 @@ public class SchemaMetadataHandler {
 
     try {
       Files.createDirectories(schemaDir);
-      long tableCount = getTableCount(masterDsl, schemaId);
+      long tableCount = getTableCount(masterDsl, schemaId, schemaName);
       SchemaMetadata schemaMeta =
           SchemaMetadata.builder()
               .name(schemaRecord.get("archon_formatted_schema_name", String.class))
@@ -140,7 +137,7 @@ public class SchemaMetadataHandler {
                   fatalError.set(true);
                 } finally {
                   // always push sentinels — even on error — so workers don't hang
-                  pushSentinels(tableQueue, WORKER_THREADS, schemaName);
+                  pushSentinels(tableQueue, schemaName);
                   closeQuietly(fetchDsl);
                 }
               },
@@ -208,7 +205,12 @@ public class SchemaMetadataHandler {
                 try {
                   writer =
                       new SchemaFileWriter(
-                          schemaDir, schemaName, schemaMeta, maxFileSizeBytes, objectMapper);
+                          schemaDir,
+                          schemaName,
+                          schemaMeta,
+                          appProperties,
+                          maxFileSizeBytes,
+                          objectMapper);
                   int poisonCount = 0;
                   while (poisonCount < WORKER_THREADS) {
                     TableMetaData tm = resultQueue.take();
@@ -297,13 +299,22 @@ public class SchemaMetadataHandler {
     return schemaHasError;
   }
 
-  private long getTableCount(DSLContext masterDsl, String schemaId) {
-    var tableCountQuery =
+  private long getTableCount(DSLContext masterDsl, String schemaId, String schemaName) {
+    var q =
         masterDsl
-            .select(DSL.count())
-            .from(DSL.table(T_TABLE))
-            .where(DSL.field("schema_id").eq(schemaId));
-    return tableCountQuery.fetchOne(0, Long.class);
+            .selectCount()
+            .from(T_TABLE)
+            .where(DSL.field("schema_id").eq(schemaId))
+            .and(DSL.field("is_soft_deleted").eq(false));
+
+    // narrow count to match what will actually be processed
+    if (inputBean.getMetadataScope() == MetadataScope.SELECTED_SCHEMAS_AND_TABLES) {
+      List<String> tables =
+          inputBean.getSchemaTablesMap().getOrDefault(schemaName, Collections.emptyList());
+      if (!tables.isEmpty()) q = q.and(DSL.field("table_name").in(tables));
+    }
+
+    return Optional.ofNullable(q.fetchOne(0, Long.class)).orElse(0L);
   }
 
   // ── table build ───────────────────────────────────────────────────────────
@@ -424,6 +435,7 @@ public class SchemaMetadataHandler {
   // ── relationships ─────────────────────────────────────────────────────────
   private List<RelationshipMetaData> buildRelationshipList(
       DSLContext dsl, String datasourceId, String schemaId, String tableId) {
+
     return dsl
         .select()
         .from(T_RELATION)
@@ -433,25 +445,71 @@ public class SchemaMetadataHandler {
         .fetch()
         .stream()
         .map(
-            rel ->
-                RelationshipMetaData.builder()
-                    .name(rel.get("join_name", String.class))
-                    .cardinality(rel.get("cardinality", String.class))
-                    .pkSchema(
-                        resolveSchemaByTableId(
-                            dsl, datasourceId, rel.get("source_table", String.class)))
-                    .fkSchema(
-                        resolveSchemaByTableId(
-                            dsl, datasourceId, rel.get("target_table", String.class)))
-                    .pkTable(resolveTableName(dsl, rel.get("source_table", String.class)))
-                    .fkTable(resolveTableName(dsl, rel.get("target_table", String.class)))
-                    .join(new ArrayList<>())
-                    .build())
+            rel -> {
+              String relationId = rel.get("id", String.class);
+              return RelationshipMetaData.builder()
+                  .name(rel.get("join_name", String.class))
+                  .cardinality(rel.get("cardinality", String.class))
+                  .pkSchema(
+                      resolveSchemaByTableId(
+                          dsl, datasourceId, rel.get("source_table", String.class)))
+                  .fkSchema(
+                      resolveSchemaByTableId(
+                          dsl, datasourceId, rel.get("target_table", String.class)))
+                  .pkTable(resolveTableName(dsl, rel.get("source_table", String.class)))
+                  .fkTable(resolveTableName(dsl, rel.get("target_table", String.class)))
+                  .join(buildJoinList(dsl, relationId)) // ← fetch actual column pairs
+                  .build();
+            })
         .collect(Collectors.toList());
   }
 
-  private void pushSentinels(BlockingQueue<Record> q, int count, String schema) {
-    for (int i = 0; i < count; i++) {
+  private List<Join> buildJoinList(DSLContext dsl, String relationId) {
+    if (relationId == null) return Collections.emptyList();
+
+    // ── step 1: fetch all source/target column ID pairs in one query ──────
+    List<Record> joinRows = dsl.select()
+            .from(T_RELATION_JOINS)
+            .where(DSL.field("pre_analysis_relation_model_id").eq(relationId))
+            .fetch();
+
+    if (joinRows.isEmpty()) return Collections.emptyList();
+
+    // ── step 2: collect all unique column IDs (source + target) ──────────
+    Set<String> allColumnIds = new HashSet<>();
+    for (Record row : joinRows) {
+      String src = row.get("source", String.class);
+      String tgt = row.get("target", String.class);
+      if (src != null) allColumnIds.add(src);
+      if (tgt != null) allColumnIds.add(tgt);
+    }
+
+    // ── step 3: ONE batch query to resolve all column names at once ───────
+    // instead of hitting DB per column → single IN query for all
+    Map<String, String> columnIdToName = dsl
+            .select(DSL.field("id", String.class), DSL.field("column_name", String.class))
+            .from(T_COLUMN)
+            .where(DSL.field("id").in(allColumnIds))
+            .fetchMap(
+                    r -> r.get("id", String.class),
+                    r -> r.get("column_name", String.class)
+            );
+
+    // ── step 4: map using the resolved names — zero extra DB calls ────────
+    return joinRows.stream()
+            .map(row -> {
+              String sourceId = row.get("source", String.class);
+              String targetId = row.get("target", String.class);
+              return Join.builder()
+                      .pkColumn(columnIdToName.getOrDefault(sourceId, sourceId)) // fallback to id if not found
+                      .fkColumn(columnIdToName.getOrDefault(targetId, targetId))
+                      .build();
+            })
+            .collect(Collectors.toList());
+  }
+
+  private void pushSentinels(BlockingQueue<Record> q, String schema) {
+    for (int i = 0; i < SchemaMetadataHandler.WORKER_THREADS; i++) {
       try {
         q.put(sentinelRecord());
       } catch (InterruptedException e) {

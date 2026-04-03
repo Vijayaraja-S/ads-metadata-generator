@@ -25,13 +25,14 @@ public class Main {
       new InputBeanValidation(inputBean).validate();
       modifyOutputDir(inputBean);
 
+
       // pool owns all connections — closed in finally → all threads get clean shutdown
       try (ConnectionPoolManager pool =
           new ConnectionPoolManager(inputBean.getConnectionDetails())) {
         GenerationReport report = new MetadataGenerator(inputBean, pool).generate();
-        log.info("══════════════════════════════════════");
-        log.info("  Final Status : {}", report.getStatus());
-        log.info("══════════════════════════════════════");
+        log.info("╔══════════════════════════════════════╗");
+        log.info("{}", String.format("║ %-15s : %-18s ║", "Final Status", report.getStatus()));
+        log.info("╚══════════════════════════════════════╝");
 
         // non-zero exit if partial or full failure — useful for shell scripting / CI
         if (report.getStatus() == GenerationReport.Status.FAILED) {
