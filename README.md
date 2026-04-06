@@ -14,18 +14,7 @@ JSON files per schema, along with a PDF summary report.
 
 ---
 
-## Delivery Package Structure
-
-```aiignore
-ads-metadata-extractor/
-├──build/libs/ads-metadata-extractor-1.0.0.jar   ← executable fat jar
-├── run.sh                              ← Linux/Mac launcher
-├── run.bat                             ← Windows launcher
-├── logback.xml                         ← logging configuration
-├── sample-input.json                   ← input template
-└── README.md
-```
----
+ 
 
 ## Quick Start
 

@@ -97,7 +97,6 @@ public class SchemaFileWriter implements Closeable {
     writeLine("        \"sourceDatabaseName\": " + q(schemaMeta.getSourceDatabaseName()) + ",");
     writeLine("        \"description\": " + q(schemaMeta.getDescription()) + ",");
     writeLine("        \"tableCount\": " + schemaMeta.getTableCount() + ",");
-    writeLine("        \"fileIndex\": " + fileIndex + ",");
     writeLine("        \"tables\": [");
 
     firstTableInFile = true;

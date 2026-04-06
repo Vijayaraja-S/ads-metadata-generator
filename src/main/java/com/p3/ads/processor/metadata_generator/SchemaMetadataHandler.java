@@ -327,7 +327,7 @@ public class SchemaMetadataHandler {
         .recordCount(table.get("row_count", Long.class))
         .columnCount(toLong(table.get("column_count", Integer.class)))
         .columns(buildColumnList(dsl, datasourceId, tableId))
-        .relationship(buildRelationshipList(dsl, datasourceId, schemaId, tableId))
+        .relationship(new ArrayList<>())
         .build();
   }
 
