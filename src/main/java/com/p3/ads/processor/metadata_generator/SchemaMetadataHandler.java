@@ -35,6 +35,7 @@ public class SchemaMetadataHandler {
   private static final String T_COLUMN = "preanalysis_column";
   private static final String T_RELATION = "preanalysis_relations";
   private static final String T_RELATION_JOINS = "pre_analysis_relation_model_relations_list";
+  private static final String T_SCHEMA = "preanalysis_schema";
 
   private static final int TABLE_FETCH_BATCH = 500;
   private static final int COLUMN_FETCH_BATCH = 1000;
@@ -327,7 +328,7 @@ public class SchemaMetadataHandler {
         .recordCount(table.get("row_count", Long.class))
         .columnCount(toLong(table.get("column_count", Integer.class)))
         .columns(buildColumnList(dsl, datasourceId, tableId))
-        .relationship(new ArrayList<>())
+        .relationship(buildRelationshipList(dsl, datasourceId, schemaId, tableId))
         .build();
   }
 
@@ -447,11 +448,11 @@ public class SchemaMetadataHandler {
                   .name(rel.get("join_name", String.class))
                   .cardinality(rel.get("cardinality", String.class))
                   .pkSchema(
-                      resolveSchemaByTableId(
-                          dsl, datasourceId, rel.get("source_table", String.class)))
+                      resolveSchemaNameById(
+                          dsl, datasourceId, rel.get("schema_id", String.class)))
                   .fkSchema(
-                      resolveSchemaByTableId(
-                          dsl, datasourceId, rel.get("target_table", String.class)))
+                      resolveSchemaNameById(
+                          dsl, datasourceId, rel.get("schema_id", String.class)))
                   .pkTable(resolveTableName(dsl, rel.get("source_table", String.class)))
                   .fkTable(resolveTableName(dsl, rel.get("target_table", String.class)))
                   .join(buildJoinList(dsl, relationId)) // ← fetch actual column pairs
@@ -483,12 +484,12 @@ public class SchemaMetadataHandler {
     // ── step 3: ONE batch query to resolve all column names at once ───────
     // instead of hitting DB per column → single IN query for all
     Map<String, String> columnIdToName = dsl
-            .select(DSL.field("id", String.class), DSL.field("column_name", String.class))
+            .select(DSL.field("id", String.class), DSL.field("archon_formatted_column_name", String.class))
             .from(T_COLUMN)
             .where(DSL.field("id").in(allColumnIds))
             .fetchMap(
                     r -> r.get("id", String.class),
-                    r -> r.get("column_name", String.class)
+                    r -> r.get("archon_formatted_column_name", String.class)
             );
 
     // ── step 4: map using the resolved names — zero extra DB calls ────────
@@ -534,11 +535,11 @@ public class SchemaMetadataHandler {
   private String resolveTableName(DSLContext dsl, String tableId) {
     if (tableId == null) return "";
     Record r =
-        dsl.select(DSL.field("table_name"))
+        dsl.select(DSL.field("archon_formatted_table_name"))
             .from(T_TABLE)
             .where(DSL.field("id").eq(tableId))
             .fetchOne();
-    return r != null ? r.get("table_name", String.class) : tableId;
+    return r != null ? r.get("archon_formatted_table_name", String.class) : tableId;
   }
 
   private List<Record> fetchTablesBatch(
@@ -556,15 +557,15 @@ public class SchemaMetadataHandler {
     return q.orderBy(DSL.field("id").asc()).limit(TABLE_FETCH_BATCH).offset(offset).fetch();
   }
 
-  private String resolveSchemaByTableId(DSLContext dsl, String datasourceId, String tableId) {
-    if (tableId == null) return "";
+  private String resolveSchemaNameById(DSLContext dsl, String datasourceId, String schemaId) {
+    if (schemaId == null) return "";
     Record r =
-        dsl.select(DSL.field("schema_name"))
-            .from(T_TABLE)
-            .where(DSL.field("id").eq(tableId))
+        dsl.select(DSL.field("archon_formatted_schema_name"))
+            .from(T_SCHEMA)
+            .where(DSL.field("id").eq(schemaId))
             .and(DSL.field("datasource_id").eq(datasourceId))
             .fetchOne();
-    return r != null ? r.get("schema_name", String.class) : "";
+    return r != null ? r.get("archon_formatted_schema_name", String.class) : "";
   }
 
   private Long toLong(Integer v) {
